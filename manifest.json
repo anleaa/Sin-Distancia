@@ -1,0 +1,16 @@
+{
+  "name": "Mejor Amiga PWA",
+  "short_name": "BFF App",
+  "description": "Una app muy especial para mi mejor amiga",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#bba2e8",
+  "theme_color": "#d4af37",
+  "icons": [
+    {
+      "src": "assets/heart-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ]
+}
