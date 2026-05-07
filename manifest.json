@@ -1,15 +1,20 @@
 {
-  "name": "Mejor Amiga PWA",
-  "short_name": "BFF App",
-  "description": "Una app muy especial para mi mejor amiga",
+  "name": "Siempre Tú",
+  "short_name": "Siempre Tú",
+  "description": "Un poquito más cerca sin importar la distancia",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#bba2e8",
-  "theme_color": "#d4af37",
+  "background_color": "#fce4eb",
+  "theme_color": "#4a2b4a",
   "icons": [
     {
-      "src": "assets/heart-icon.png",
-      "sizes": "1024x1024",
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
       "type": "image/png"
     }
   ]
