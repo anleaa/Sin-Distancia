@@ -1,3 +1,18 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-app.js";
+import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyARILDGyjhh6P7ZOwxyAwU37pwWpx1JnNQ",
+  authDomain: "sin-distancia-d15c6.firebaseapp.com",
+  projectId: "sin-distancia-d15c6",
+  storageBucket: "sin-distancia-d15c6.firebasestorage.app",
+  messagingSenderId: "1065793702175",
+  appId: "1:1065793702175:web:19f1b6424c3e1da85d482a"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
 document.addEventListener('DOMContentLoaded', () => {
 
     // --- 1. LOGIN & ROLES LOGIC ---
@@ -67,36 +82,41 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- 2. ADMIN MODE (Photo Uploads via LocalStorage) ---
-    // Handle Image Uploads for the 6 pins
+    // --- 2. ADMIN MODE (Photo Uploads via FIREBASE) ---
     const totalPins = 6;
     for(let i = 1; i <= totalPins; i++) {
         const fileInput = document.getElementById(`file-${i}`);
         const imgEl = document.getElementById(`pin-img-${i}`);
         if(!imgEl) continue;
 
-        // Load existing image if any
-        const savedImg = localStorage.getItem(`bff_pin_${i}`);
-        if(savedImg) {
-            imgEl.src = savedImg;
-            imgEl.classList.add('loaded');
-        }
+        // Listen for Realtime Updates from Firestore
+        const pinDocRef = doc(db, "appData", `pin_${i}`);
+        onSnapshot(pinDocRef, (snap) => {
+            if (snap.exists()) {
+                imgEl.src = snap.data().image;
+                imgEl.classList.add('loaded');
+            }
+        });
 
         if(fileInput) {
             fileInput.addEventListener('change', function(e) {
                 const file = e.target.files[0];
                 if (!file) return;
 
+                // Show uploading state
+                imgEl.style.opacity = '0.5';
+
                 const reader = new FileReader();
                 reader.onload = function(event) {
                     const base64Data = event.target.result;
-                    compressImage(base64Data, 600, function(compressedBase64) {
-                        imgEl.src = compressedBase64;
-                        imgEl.classList.add('loaded');
+                    compressImage(base64Data, 600, async function(compressedBase64) {
                         try {
-                            localStorage.setItem(`bff_pin_${i}`, compressedBase64);
+                            await setDoc(pinDocRef, { image: compressedBase64 });
+                            imgEl.style.opacity = '1';
                         } catch (err) {
-                            alert("La imagen es muy pesada para guardar en el navegador.");
+                            console.error(err);
+                            alert("Hubo un error al guardar la foto en la nube. Ve a Firestore Database y en la pestaña 'Reglas' (Rules) cambia el false por true temporalmente.");
+                            imgEl.style.opacity = '1';
                         }
                     });
                 };
@@ -119,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
             canvas.width = width; canvas.height = height;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, width, height);
-            callback(canvas.toDataURL('image/jpeg', 0.8));
+            callback(canvas.toDataURL('image/jpeg', 0.6)); 
         };
     }
 
@@ -139,14 +159,14 @@ document.addEventListener('DOMContentLoaded', () => {
         quoteEl.textContent = `"${quotes[randomIndex]}"`;
     }
 
-    // --- 4. CHAT LOGIC ---
+    // --- 4. CHAT LOGIC (FIREBASE REALTIME) ---
     const chatContainer = document.getElementById('chat-messages');
     const chatInput = document.getElementById('chat-input');
     const sendBtn = document.getElementById('send-btn');
+    const chatDocRef = doc(db, "appData", "chat");
+    let messages = [];
     
     if(chatContainer && chatInput && sendBtn) {
-        let messages = JSON.parse(localStorage.getItem('bff_chat') || '[]');
-        
         // Expose renderMessages to global scope so login can call it
         window.renderMessages = function() {
             chatContainer.innerHTML = '';
@@ -156,12 +176,9 @@ document.addEventListener('DOMContentLoaded', () => {
             messages.forEach(msg => {
                 const div = document.createElement('div');
                 
-                // Si el mensaje lo envió el rol actual, va a la derecha (sent)
-                // Si lo envió el otro rol, va a la izquierda (received)
                 const isMine = msg.senderRole === currentRole;
                 div.className = `chat-bubble ${isMine ? 'sent' : 'received'}`;
                 
-                // Add name tag if it's received
                 if(!isMine) {
                     const nameTag = document.createElement('div');
                     nameTag.className = 'chat-sender-name';
@@ -178,19 +195,32 @@ document.addEventListener('DOMContentLoaded', () => {
             chatContainer.scrollTop = chatContainer.scrollHeight;
         };
 
-        renderMessages();
+        // Listen for Realtime Chat Updates
+        onSnapshot(chatDocRef, (snap) => {
+            if (snap.exists()) {
+                messages = snap.data().messages || [];
+            } else {
+                messages = [];
+            }
+            renderMessages();
+        });
 
-        function sendMessage() {
+        async function sendMessage() {
             const text = chatInput.value.trim();
             if(!text || !currentRole) return;
             
-            messages.push({ 
-                text: text, 
-                senderRole: currentRole 
-            });
-            localStorage.setItem('bff_chat', JSON.stringify(messages));
-            chatInput.value = '';
+            // Optimistic UI update
+            const newMsg = { text: text, senderRole: currentRole, timestamp: new Date().getTime() };
+            messages.push(newMsg);
             renderMessages();
+            chatInput.value = '';
+            
+            try {
+                await setDoc(chatDocRef, { messages: messages });
+            } catch(err) {
+                console.error(err);
+                alert("Error enviando mensaje. Verifica tu conexión.");
+            }
         }
 
         sendBtn.addEventListener('click', sendMessage);
@@ -200,7 +230,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- 5. FLOATING LINEAR STARS ---
     const starsContainer = document.getElementById('stars-container');
     if(starsContainer) {
-        // Beautiful SVG Star path
         const starSVG = `
             <svg class="linear-star" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
@@ -212,13 +241,9 @@ document.addEventListener('DOMContentLoaded', () => {
             starEl.innerHTML = starSVG;
             const svg = starEl.querySelector('svg');
             
-            if(Math.random() > 0.5) {
-                svg.classList.add('purple');
-            }
-            
-            const size = Math.random() * 15 + 15; // 15px to 30px
+            const size = Math.random() * 15 + 15; 
             const left = Math.random() * 100;
-            const duration = Math.random() * 8 + 10; // Slower floating
+            const duration = Math.random() * 8 + 10; 
             const delay = Math.random() * 5;
             
             svg.style.width = `${size}px`;
