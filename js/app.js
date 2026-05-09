@@ -1,9 +1,10 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-app.js";
-import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-firestore.js";
+import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyARILDGyjhh6P7ZOwxyAwU37pwWpx1JnNQ",
   authDomain: "sin-distancia-d15c6.firebaseapp.com",
+  databaseURL: "https://sin-distancia-d15c6-default-rtdb.firebaseio.com",
   projectId: "sin-distancia-d15c6",
   storageBucket: "sin-distancia-d15c6.firebasestorage.app",
   messagingSenderId: "1065793702175",
@@ -11,7 +12,7 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+const db = getDatabase(app);
 
 document.addEventListener('DOMContentLoaded', () => {
 
@@ -56,7 +57,6 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('bff_role', currentRole);
         applyRoleSettings();
         
-        // Refresh chat immediately so it renders correct right/left alignment based on new role
         if(typeof renderMessages === 'function') renderMessages();
 
         loginOverlay.classList.add('fade-out');
@@ -82,18 +82,18 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- 2. ADMIN MODE (Photo Uploads via FIREBASE) ---
+    // --- 2. ADMIN MODE (Photo Uploads via REALTIME DATABASE) ---
     const totalPins = 6;
     for(let i = 1; i <= totalPins; i++) {
         const fileInput = document.getElementById(`file-${i}`);
         const imgEl = document.getElementById(`pin-img-${i}`);
         if(!imgEl) continue;
 
-        // Listen for Realtime Updates from Firestore
-        const pinDocRef = doc(db, "appData", `pin_${i}`);
-        onSnapshot(pinDocRef, (snap) => {
-            if (snap.exists()) {
-                imgEl.src = snap.data().image;
+        // Listen for Realtime Updates
+        const pinRef = ref(db, `appData/pin_${i}`);
+        onValue(pinRef, (snapshot) => {
+            if (snapshot.exists()) {
+                imgEl.src = snapshot.val().image;
                 imgEl.classList.add('loaded');
             }
         });
@@ -103,7 +103,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 const file = e.target.files[0];
                 if (!file) return;
 
-                // Show uploading state
                 imgEl.style.opacity = '0.5';
 
                 const reader = new FileReader();
@@ -111,11 +110,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     const base64Data = event.target.result;
                     compressImage(base64Data, 600, async function(compressedBase64) {
                         try {
-                            await setDoc(pinDocRef, { image: compressedBase64 });
+                            await set(pinRef, { image: compressedBase64 });
                             imgEl.style.opacity = '1';
                         } catch (err) {
                             console.error(err);
-                            alert("Hubo un error al guardar la foto en la nube. Ve a Firestore Database y en la pestaña 'Reglas' (Rules) cambia el false por true temporalmente.");
+                            alert("Hubo un error al guardar la foto en la nube.");
                             imgEl.style.opacity = '1';
                         }
                     });
@@ -159,15 +158,14 @@ document.addEventListener('DOMContentLoaded', () => {
         quoteEl.textContent = `"${quotes[randomIndex]}"`;
     }
 
-    // --- 4. CHAT LOGIC (FIREBASE REALTIME) ---
+    // --- 4. CHAT LOGIC (REALTIME DATABASE) ---
     const chatContainer = document.getElementById('chat-messages');
     const chatInput = document.getElementById('chat-input');
     const sendBtn = document.getElementById('send-btn');
-    const chatDocRef = doc(db, "appData", "chat");
+    const chatRef = ref(db, "appData/chat");
     let messages = [];
     
     if(chatContainer && chatInput && sendBtn) {
-        // Expose renderMessages to global scope so login can call it
         window.renderMessages = function() {
             chatContainer.innerHTML = '';
             if(messages.length === 0) {
@@ -196,9 +194,9 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         // Listen for Realtime Chat Updates
-        onSnapshot(chatDocRef, (snap) => {
-            if (snap.exists()) {
-                messages = snap.data().messages || [];
+        onValue(chatRef, (snapshot) => {
+            if (snapshot.exists()) {
+                messages = snapshot.val().messages || [];
             } else {
                 messages = [];
             }
@@ -209,14 +207,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const text = chatInput.value.trim();
             if(!text || !currentRole) return;
             
-            // Optimistic UI update
             const newMsg = { text: text, senderRole: currentRole, timestamp: new Date().getTime() };
             messages.push(newMsg);
             renderMessages();
             chatInput.value = '';
             
             try {
-                await setDoc(chatDocRef, { messages: messages });
+                await set(chatRef, { messages: messages });
             } catch(err) {
                 console.error(err);
                 alert("Error enviando mensaje. Verifica tu conexión.");
