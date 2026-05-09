@@ -166,27 +166,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let messages = [];
     let previousMessageCount = 0;
     
-    // Web Audio API Synth para un "Ding" elegante
+    // Usar un archivo de sonido MP3 real (más compatible con celulares)
+    const notificationAudio = new Audio("https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3");
+    
     function playNotificationSound() {
-        try {
-            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            const oscillator = audioCtx.createOscillator();
-            const gainNode = audioCtx.createGain();
-            
-            oscillator.connect(gainNode);
-            gainNode.connect(audioCtx.destination);
-            
-            oscillator.type = 'sine';
-            oscillator.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
-            oscillator.frequency.exponentialRampToValueAtTime(880.00, audioCtx.currentTime + 0.1); // A5
-            
-            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
-            gainNode.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime + 0.05);
-            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
-            
-            oscillator.start(audioCtx.currentTime);
-            oscillator.stop(audioCtx.currentTime + 0.5);
-        } catch(e) { console.log("Audio bloqueado"); }
+        // Reiniciarlo por si suena muy seguido
+        notificationAudio.currentTime = 0;
+        notificationAudio.play().catch(e => console.log("El navegador bloqueó el sonido automático"));
     }
     
     if(chatContainer && chatInput && sendBtn) {
