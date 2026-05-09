@@ -164,6 +164,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const sendBtn = document.getElementById('send-btn');
     const chatRef = ref(db, "appData/chat");
     let messages = [];
+    let previousMessageCount = 0;
+    
+    // Web Audio API Synth para un "Ding" elegante
+    function playNotificationSound() {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
+            oscillator.frequency.exponentialRampToValueAtTime(880.00, audioCtx.currentTime + 0.1); // A5
+            
+            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime + 0.05);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + 0.5);
+        } catch(e) { console.log("Audio bloqueado"); }
+    }
     
     if(chatContainer && chatInput && sendBtn) {
         window.renderMessages = function() {
@@ -200,6 +224,16 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 messages = [];
             }
+            
+            // Reproducir sonido si hay un mensaje nuevo y no es mío
+            if (messages.length > previousMessageCount && previousMessageCount !== 0) {
+                const lastMsg = messages[messages.length - 1];
+                if (lastMsg.senderRole !== currentRole) {
+                    playNotificationSound();
+                }
+            }
+            previousMessageCount = messages.length;
+            
             renderMessages();
         });
 
