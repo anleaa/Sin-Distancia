@@ -212,6 +212,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 textSpan.textContent = msg.text;
                 div.appendChild(textSpan);
 
+                // Botón de eliminar (solo admin o el dueño del mensaje)
+                if (currentRole === 'admin' || isMine) {
+                    const delBtn = document.createElement('button');
+                    delBtn.className = 'delete-msg-btn';
+                    delBtn.innerHTML = '×';
+                    delBtn.title = 'Eliminar mensaje';
+                    delBtn.onclick = async () => {
+                        if(confirm("¿Seguro que quieres eliminar este mensaje?")) {
+                            messages = messages.filter(m => m.timestamp !== msg.timestamp);
+                            try {
+                                await set(chatRef, { messages: messages });
+                            } catch(err) {
+                                alert("Error al eliminar mensaje en la nube.");
+                            }
+                        }
+                    };
+                    div.appendChild(delBtn);
+                }
+
                 chatContainer.appendChild(div);
             });
             chatContainer.scrollTop = chatContainer.scrollHeight;
